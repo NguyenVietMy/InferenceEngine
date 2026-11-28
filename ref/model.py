@@ -116,6 +116,34 @@ def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
     out = out.transpose(0, 1).reshape(T, -1)                       # [T, 2048]
     return linear(out, weights[f"{prefix}.o_proj.weight"])
 
+def mlp(x, weights, layer) -> Tensor:
+    prefix = f"model.layers.{layer}."
+    g = linear(x, weights[prefix + "mlp.gate_proj.weight"])
+    u = linear(x, weights[prefix + "mlp.up_proj.weight"])
+    g = g*torch.sigmoid(g)
+    m =  g * u
+    f = linear(m, weights[prefix + "mlp.down_proj.weight"])
+    return f
+
+def decoder_layer(x, weights, layer, config, cos, sin):
+    prefix = f"model.layers.{layer}."
+    h = x + attention(rmsnorm(x, weights[prefix + "input_layernorm.weight"], config["rms_norm_eps"]), weights, layer, config, cos, sin)
+    out = h + mlp(rmsnorm(h, weights[prefix + "post_attention_layernorm.weight"], config["rms_norm_eps"]), weights, layer)
+    return out
+
+def forward(ids, weights, config):
+    x = embed(weights, ids)
+    T = ids.shape[0]
+    eps = config["rms_norm_eps"]
+    inv_freq = rope_inverse_frequency(config)
+    scaled = rope_llama3_scale(inv_freq, config)
+    cos,sin = rope_tables(scaled, T)
+    for layer in range(config["num_hidden_layers"]):
+        x = decoder_layer(x, weights, layer, config, cos, sin)
+    x = rmsnorm(x, weights["model.norm.weight"], eps)
+    x = linear(x, weights["model.embed_tokens.weight"])
+    return x
+
 
 if __name__ == "__main__":
     weights, config = load_weights(MODEL_DIR)
