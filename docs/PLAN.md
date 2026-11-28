@@ -35,20 +35,20 @@ Each slice has a detail file in [`docs/slices/`](slices/) (`S01-*.md` … `S60-*
 
 ## Phase A — Python reference (S01–S10) · target done Nov 26
 
-- [ ] **S01 — Weights + HF baseline.** Get HF access, download 1B/3B-Instruct to `~/models` (outside the repo). `ref/hf_generate.py`: greedy, 50 tokens, fixed chat prompt.
+- [x] **S01 — Weights + HF baseline.** Get HF access, download 1B/3B-Instruct to `~/models` (outside the repo). `ref/hf_generate.py`: greedy, up to 50 new tokens, fixed chat prompt (stops at end-of-turn; the fixed prompt gives 40).
   ✅ Coherent text printed; token IDs saved to `ref/golden/hf_greedy_1b.json`.
-- [ ] **S02 — Study: architecture.** Karpathy "Let's build GPT" (the attention parts). `ref/list_tensors.py` prints every safetensors tensor + shape; `docs/notes/llama-arch.md` explains each one.
+- [x] **S02 — Study: architecture.** Karpathy "Let's build GPT" (the attention parts). `ref/list_tensors.py` prints every safetensors tensor + shape; `docs/notes/llama-arch.md` explains each one.
   ✅ You can explain every tensor in the 1B checkpoint, including why k_proj is 512×2048.
-- [ ] **S03 — Ref: load + embedding + RMSNorm.** `ref/model.py`: load bf16 → fp32 (lossless) into a dict. Implement embedding + RMSNorm.
+- [x] **S03 — Ref: load + embedding + RMSNorm.** `ref/model.py`: load bf16 → fp32 (lossless) into a dict. Implement embedding + RMSNorm.
   ✅ Matches HF's modules on the same input, max abs diff < 1e-5.
-- [ ] **S04 — Ref: RoPE with Llama-3 scaling.**
+- [x] **S04 — Ref: RoPE with Llama-3 scaling.**
   ✅ Your inv_freq and rotated q/k match HF's rotary embedding, diff < 1e-5.
-- [ ] **S05 — Ref: GQA attention, causal mask, no cache.**
+- [x] **S05 — Ref: GQA attention, causal mask, no cache.**
   ✅ Layer-0 attention output matches HF's layer-0 self_attn on the same input, diff < 1e-4.
-- [ ] **S06 — Ref: SwiGLU MLP + full forward → logits.**
+- [x] **S06 — Ref: SwiGLU MLP + full forward → logits.**
   ✅ Logits vs HF (fp32) max abs diff < 1e-3 on the fixed prompt.
 - [ ] **S07 — Ref: KV cache + greedy loop.**
-  ✅ 50 greedy tokens identical to S01's IDs. *(M0 exit)*
+  ✅ All 40 greedy tokens identical to S01's IDs, and the loop stops at end-of-turn (128009). *(M0 exit)*
 - [ ] **S08 — Golden dump format + dumps.** `.bin` = magic, ndim, dims (int32), fp32 data. Writer + reader with a roundtrip test. Dump for 2 prompts: embed out; per layer: attn_norm, q/k/v post-RoPE, attn (pre-o_proj), attn block out, mlp out; final norm; logits.
   ✅ Roundtrip is exact; all files present under `ref/golden/` (gitignored if large).
 - [ ] **S09 — Ref sampler.** `sample(logits, temp, top_k, top_p, u)` where `u` is a uniform in [0,1), which decouples sampling from the RNG. Dump ~50 (logits, params, u) → token cases.
@@ -98,7 +98,7 @@ Each slice has a detail file in [`docs/slices/`](slices/) (`S01-*.md` … `S60-*
 - [ ] **S28 — Activation arena.** Preallocate all activation/scratch buffers once.
   ✅ The forward does zero cudaMalloc calls (counter/assert); compute-sanitizer is clean on a full forward.
 - [ ] **S29 — Prefill + decode loop with greedy argmax (host).** 🎯
-  ✅ 50 tokens identical to HF golden IDs.
+  ✅ All 40 tokens identical to HF golden IDs, stopping at end-of-turn (128009).
 - [ ] **S30 — Tokenizer bridge.** `infer --model DIR` reads prompt IDs on stdin and streams one ID per line to stdout. `scripts/chat.py` applies the chat template, encodes, runs `infer`, and decodes incrementally.
   ✅ `python scripts/chat.py "What is the capital of France?"` streams a coherent answer.
 - [ ] **S31 — Stop conditions.** EOS IDs from `generation_config.json`, `--max-tokens`, context-length guard.

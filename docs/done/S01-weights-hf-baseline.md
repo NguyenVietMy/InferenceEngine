@@ -20,7 +20,7 @@ Every later test eventually traces back to these token IDs. If they're wrong or 
 
 ## Done when
 - [X] Coherent text is printed.
-- [X] `ref/golden/hf_greedy_1b.json` has `prompt_ids` and `output_ids` (50).
+- [X] `ref/golden/hf_greedy_1b.json` has `prompt_ids` and `output_ids` (40: generation stops at end-of-turn token 128009, before the 50 limit).
 - [X] Two runs produce byte-identical JSON.
 
 ## Pitfalls

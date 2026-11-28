@@ -11,11 +11,11 @@ This is the exact algorithm your CUDA engine will run: one prefill, then N singl
 1. Cache shape per layer: K and V each `[max_seq, n_kv_heads, head_dim]`.
 2. Prefill: run the full prompt, writing K/V for positions [0, T).
 3. Decode: feed one token at position `pos`, write its K/V, and attend over [0, pos].
-4. Greedy: argmax of the last logits.
+4. Greedy: argmax of the last logits. Stop when the token is end-of-turn (128009) or after 50 new tokens.
 5. Also confirm that a cached decode equals an uncached full re-forward for a few steps. This is a great self-test.
 
 ## Done when
-- [ ] 50 greedy tokens are identical to `ref/golden/hf_greedy_1b.json`.
+- [ ] All 40 greedy tokens are identical to `output_ids` in `ref/golden/hf_greedy_1b.json`, including the final end-of-turn token (128009), and the loop stops there.
 - [ ] Cached vs uncached logits match (< 1e-4) for the first 5 steps.
 
 ## Pitfalls

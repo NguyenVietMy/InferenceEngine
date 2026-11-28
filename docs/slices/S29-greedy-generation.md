@@ -2,16 +2,16 @@
 **Phase:** C · **Target date:** Dec 15 · **Depends on:** S28
 
 ## Goal
-**The big one:** your CUDA engine generates the same 50 tokens as HF.
+**The big one:** your CUDA engine generates the same 40 tokens as HF, then stops at end-of-turn.
 
 ## Steps
 1. `generate(prompt_ids, max_new)`:
    - Prefill: forward the whole prompt at pos0=0.
    - Loop: copy the last logits to host → argmax → append → forward a single token at pos = len−1.
-2. Test: the golden `prompt_ids` from S01 → 50 tokens → compare with `output_ids`.
+2. Test: the golden `prompt_ids` from S01 → generate until end-of-turn (128009) or 50 tokens → compare with `output_ids`.
 
 ## Done when
-- [ ] 50/50 tokens match for 1B.
+- [ ] 40/40 tokens match for 1B, and generation stops at end-of-turn.
 - [ ] You've celebrated and committed.
 
 ## Pitfalls
