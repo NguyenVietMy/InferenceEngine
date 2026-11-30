@@ -59,8 +59,8 @@ def rope_llama3_scale(inv_freq: Tensor, config: dict) -> Tensor:
     return result
 
 
-def rope_tables(inv_freq: Tensor, T: int) -> tuple[Tensor, Tensor]:
-    pos = torch.arange(T, dtype=torch.float32).unsqueeze(1)
+def rope_tables(inv_freq: Tensor, start: int, T: int) -> tuple[Tensor, Tensor]:
+    pos = torch.arange(start, start + T, dtype=torch.float32).unsqueeze(1)
     angles = pos * inv_freq
     return torch.cos(angles), torch.sin(angles)
 
@@ -78,7 +78,7 @@ def apply_rope(x: Tensor, cos: Tensor, sin: Tensor) -> Tensor:
     return torch.cat((a * c - b * s, a * s + b * c), dim=-1)   # rotate each arrow, join back to 64
 
 def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
-              cos: Tensor, sin: Tensor) -> Tensor:
+              cos: Tensor, sin: Tensor, k_cache: Tensor, v_cache: Tensor, pos: int) -> Tensor:
     # h: [T, 2048] (already RMSNorm-ed); cos, sin: [T, 32] from rope_tables
     prefix = f"model.layers.{layer}.self_attn"
     T = h.shape[0]
@@ -96,18 +96,23 @@ def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
     q = apply_rope(q, cos, sin)
     k = apply_rope(k, cos, sin)
 
-    # 3. share key/value heads: query head h uses key/value head h // group
-    k = torch.repeat_interleave(k, group, dim=1)  # [T, 32, 64]
-    v = torch.repeat_interleave(v, group, dim=1)
+    k_cache[pos: pos + T] = k
+    v_cache[pos: pos + T] = v
+    k = k_cache[0:pos+T]
+    v = v_cache[0:pos+T]
 
-    # 4. heads first: [32, T, 64]
-    q = q.transpose(0, 1)
-    k = k.transpose(0, 1)
-    v = v.transpose(0, 1)
+    # 3. share key/value heads: query head h uses key/value head h // group
+    k = torch.repeat_interleave(k, group, dim=1)  # [pos + T, 32, 64]
+    v = torch.repeat_interleave(v, group, dim=1)  # [pos + T, 32, 64]
+
+    # 4. heads first
+    q = q.transpose(0, 1) #[32, T, 64]
+    k = k.transpose(0, 1) #[32, pos + T, 64]
+    v = v.transpose(0, 1) #[32, pos + T, 64]
 
     # 5. scores, causal mask, softmax
-    scores = (q @ k.transpose(-2, -1)) / math.sqrt(head_dim)       # [32, T, T]
-    mask = torch.triu(torch.ones(T, T, dtype=torch.bool), diagonal=1)
+    scores = (q @ k.transpose(-2, -1)) / math.sqrt(head_dim)       # [32, T, T + pos]
+    mask = torch.triu(torch.ones(T, pos + T, dtype=torch.bool), diagonal= pos + 1)
     scores = scores.masked_fill(mask, float("-inf"))
     attention_weights = torch.softmax(scores, dim=-1)
 
@@ -116,7 +121,7 @@ def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
     out = out.transpose(0, 1).reshape(T, -1)                       # [T, 2048]
     return linear(out, weights[f"{prefix}.o_proj.weight"])
 
-def mlp(x, weights, layer) -> Tensor:
+def mlp(x: Tensor, weights: dict[str, Tensor], layer: int) -> Tensor:
     prefix = f"model.layers.{layer}."
     g = linear(x, weights[prefix + "mlp.gate_proj.weight"])
     u = linear(x, weights[prefix + "mlp.up_proj.weight"])
@@ -125,21 +130,22 @@ def mlp(x, weights, layer) -> Tensor:
     f = linear(m, weights[prefix + "mlp.down_proj.weight"])
     return f
 
-def decoder_layer(x, weights, layer, config, cos, sin):
+def decoder_layer(x: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
+                  cos: Tensor, sin: Tensor, k_cache: Tensor, v_cache: Tensor, pos: int) -> Tensor:
     prefix = f"model.layers.{layer}."
-    h = x + attention(rmsnorm(x, weights[prefix + "input_layernorm.weight"], config["rms_norm_eps"]), weights, layer, config, cos, sin)
+    h = x + attention(rmsnorm(x, weights[prefix + "input_layernorm.weight"], config["rms_norm_eps"]), weights, layer, config, cos, sin, k_cache, v_cache, pos)
     out = h + mlp(rmsnorm(h, weights[prefix + "post_attention_layernorm.weight"], config["rms_norm_eps"]), weights, layer)
     return out
 
-def forward(ids, weights, config):
+def forward(ids: Tensor, weights: dict[str, Tensor], config: dict, k_caches: list[Tensor], v_caches: list[Tensor], pos: int) -> Tensor:
     x = embed(weights, ids)
     T = ids.shape[0]
     eps = config["rms_norm_eps"]
     inv_freq = rope_inverse_frequency(config)
     scaled = rope_llama3_scale(inv_freq, config)
-    cos,sin = rope_tables(scaled, T)
+    cos,sin = rope_tables(scaled, pos, T)
     for layer in range(config["num_hidden_layers"]):
-        x = decoder_layer(x, weights, layer, config, cos, sin)
+        x = decoder_layer(x, weights, layer, config, cos, sin, k_caches[layer], v_caches[layer], pos)
     x = rmsnorm(x, weights["model.norm.weight"], eps)
     x = linear(x, weights["model.embed_tokens.weight"])
     return x
@@ -192,7 +198,7 @@ if __name__ == "__main__":
 
     print("\n=== rope tables ===")
     T = ids.shape[0]
-    cos, sin = rope_tables(scaled, T)
+    cos, sin = rope_tables(scaled, 0, T)
     print(f"cos shape: {cos.shape}, sin shape: {sin.shape}")          # [47, 32] each
     print(f"row 0 cos all 1: {torch.equal(cos[0], torch.ones(32))}")  # True
     print(f"row 0 sin all 0: {torch.equal(sin[0], torch.zeros(32))}") # True

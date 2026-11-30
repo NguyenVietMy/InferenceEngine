@@ -14,9 +14,21 @@ with open(Path(__file__).parent / "golden" / "hf_greedy_1b.json") as gf:
 ids = torch.tensor(golden["prompt_ids"], dtype=torch.long)
 T = ids.shape[0]
 
+split = 40
+scaled = rope_llama3_scale(rope_inverse_frequency(config), config)
 h = rmsnorm(embed(weights, ids), weights["model.layers.0.input_layernorm.weight"], config["rms_norm_eps"])
-cos, sin = rope_tables(rope_llama3_scale(rope_inverse_frequency(config), config), T)
-mine = attention(h, weights, 0, config, cos, sin)
+cos, sin = rope_tables(scaled, 0, T)
+v_cache = torch.zeros(T, 8, 64)
+k_cache = torch.zeros(T, 8, 64)
+full = attention(h, weights, 0, config, cos, sin, k_cache, v_cache, 0)
+
+# run B
+v_cache_new = torch.zeros(T, 8, 64)
+k_cache_new = torch.zeros(T, 8, 64)
+h_first = h[:split]
+h_second = h[split:]
+first = attention(h_first, weights, 0, config, cos[:split], sin[:split], k_cache_new, v_cache_new, 0)
+chunk = attention(h_second, weights, 0, config, cos[split:], sin[split:], k_cache_new, v_cache_new, split)
 
 captured = {}
 def save_output(module, inputs, output):
@@ -30,4 +42,5 @@ with torch.no_grad():
 handle.remove()
 hf = captured["attn"][0]
 
-print(f"attention max diff:{(mine-hf).abs().max().item()}")
+print(f"attention max diff:{(full-hf).abs().max().item()}")
+print(f"run B diff:{(chunk - full[split:]).abs().max().item()}")

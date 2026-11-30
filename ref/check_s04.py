@@ -29,7 +29,7 @@ with torch.no_grad():
     h = rmsnorm(x, weights["model.layers.0.input_layernorm.weight"], config["rms_norm_eps"])
     q = linear(h, weights["model.layers.0.self_attn.q_proj.weight"]).view(T, n_heads, head_dim)
     k = linear(h, weights["model.layers.0.self_attn.k_proj.weight"]).view(T, n_kv_heads, head_dim)
-    cos, sin = rope_tables(mine_freq, T)
+    cos, sin = rope_tables(mine_freq, 0, T)
     mine_q = apply_rope(q, cos, sin)
     mine_k = apply_rope(k, cos, sin)
 
