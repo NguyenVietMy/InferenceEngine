@@ -1,4 +1,4 @@
-from model import load_weights, forward, MODEL_DIR
+from model import load_weights, forward, make_caches, MODEL_DIR
 from pathlib import Path
 import json
 import torch
@@ -17,17 +17,7 @@ max_len = prompt_len + 50
 print(f"prompt_len: {prompt_len}")
 print(f"max_len: {max_len}")
 
-
-def make_caches(length: int) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
-    # one fresh [length, 8, 64] key cache and value cache per layer
-    shape = (length, config["num_key_value_heads"], config["head_dim"])
-    n_layers = config["num_hidden_layers"]
-    k_caches = [torch.zeros(shape) for _ in range(n_layers)]
-    v_caches = [torch.zeros(shape) for _ in range(n_layers)]
-    return k_caches, v_caches
-
-
-k_caches, v_caches = make_caches(max_len)
+k_caches, v_caches = make_caches(max_len, config)
 
 print(f"length k caches: {len(k_caches)}")
 print(f"shape: {k_caches[0].shape}")
@@ -48,7 +38,7 @@ while token != 128009 and len(output) < 50:
     # The cached call has seen prompt + output, so the uncached run gets exactly those tokens.
     if len(output) <= 5:
         full_ids = torch.tensor(golden["prompt_ids"] + output, dtype=torch.long)
-        fresh_k, fresh_v = make_caches(len(full_ids))
+        fresh_k, fresh_v = make_caches(len(full_ids), config)
         uncached = forward(full_ids, weights, config, fresh_k, fresh_v, 0)[-1]
         diff = (logits[0] - uncached).abs().max().item()
         print(f"step {len(output)}: cached vs uncached max diff {diff}")

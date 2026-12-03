@@ -6,6 +6,11 @@ from torch import Tensor
 import math
 
 MODEL_DIR = Path.home() / "models" / "Llama-3.2-1B-Instruct"
+
+def record(dump, name, value):
+    if dump is not None:
+        dump[name] = value
+
 def load_weights(model_dir: Path) -> tuple[dict[str, Tensor], dict]:
     tensors = {}
     tensor_path = model_dir / "model.safetensors"
@@ -78,7 +83,7 @@ def apply_rope(x: Tensor, cos: Tensor, sin: Tensor) -> Tensor:
     return torch.cat((a * c - b * s, a * s + b * c), dim=-1)   # rotate each arrow, join back to 64
 
 def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
-              cos: Tensor, sin: Tensor, k_cache: Tensor, v_cache: Tensor, pos: int) -> Tensor:
+              cos: Tensor, sin: Tensor, k_cache: Tensor, v_cache: Tensor, pos: int, dump: dict | None = None) -> Tensor:
     # h: [T, 2048] (already RMSNorm-ed); cos, sin: [T, 32] from rope_tables
     prefix = f"model.layers.{layer}.self_attn"
     T = h.shape[0]
@@ -89,12 +94,17 @@ def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
 
     # 1. project and split into heads
     q = linear(h, weights[f"{prefix}.q_proj.weight"]).view(T, n_heads, head_dim)
+    record(dump, f"L{layer:02d}_q", q)
     k = linear(h, weights[f"{prefix}.k_proj.weight"]).view(T, n_kv_heads, head_dim)
+    record(dump, f"L{layer:02d}_k", k)
     v = linear(h, weights[f"{prefix}.v_proj.weight"]).view(T, n_kv_heads, head_dim)
+    record(dump, f"L{layer:02d}_v", v)
 
     # 2. rotate q and k (not v)
     q = apply_rope(q, cos, sin)
+    record(dump, f"L{layer:02d}_q_rope", q)
     k = apply_rope(k, cos, sin)
+    record(dump, f"L{layer:02d}_k_rope", k)
 
     k_cache[pos: pos + T] = k
     v_cache[pos: pos + T] = v
@@ -119,6 +129,7 @@ def attention(h: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
     # 6. mix values, join heads, output projection
     out = attention_weights @ v                                    # [32, T, 64]
     out = out.transpose(0, 1).reshape(T, -1)                       # [T, 2048]
+    record(dump, f"L{layer:02d}_attn", out)
     return linear(out, weights[f"{prefix}.o_proj.weight"])
 
 def mlp(x: Tensor, weights: dict[str, Tensor], layer: int) -> Tensor:
@@ -130,24 +141,50 @@ def mlp(x: Tensor, weights: dict[str, Tensor], layer: int) -> Tensor:
     f = linear(m, weights[prefix + "mlp.down_proj.weight"])
     return f
 
+def make_caches(length: int, config: dict) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    shape = (length, config["num_key_value_heads"], config["head_dim"])
+    n_layers = config["num_hidden_layers"]
+    k_caches = [torch.zeros(shape) for _ in range(n_layers)]
+    v_caches = [torch.zeros(shape) for _ in range(n_layers)]
+    return k_caches, v_caches
+
 def decoder_layer(x: Tensor, weights: dict[str, Tensor], layer: int, config: dict,
-                  cos: Tensor, sin: Tensor, k_cache: Tensor, v_cache: Tensor, pos: int) -> Tensor:
+                  cos: Tensor, sin: Tensor, k_cache: Tensor, v_cache: Tensor, pos: int, dump: dict | None = None) -> Tensor:
     prefix = f"model.layers.{layer}."
-    h = x + attention(rmsnorm(x, weights[prefix + "input_layernorm.weight"], config["rms_norm_eps"]), weights, layer, config, cos, sin, k_cache, v_cache, pos)
-    out = h + mlp(rmsnorm(h, weights[prefix + "post_attention_layernorm.weight"], config["rms_norm_eps"]), weights, layer)
+    norm = rmsnorm(x, weights[prefix + "input_layernorm.weight"], config["rms_norm_eps"])
+    record(dump, f"L{layer:02d}_attn_norm", norm)
+
+    attn = attention(norm, weights, layer, config, cos, sin, k_cache, v_cache, pos, dump)
+    h = x + attn
+    record(dump, f"L{layer:02d}_attn_block", h)
+
+    norm2 = rmsnorm(h, weights[prefix + "post_attention_layernorm.weight"], config["rms_norm_eps"])
+    record(dump, f"L{layer:02d}_mlp_norm", norm2)
+
+    mlp_out = mlp(norm2, weights, layer)
+    record(dump, f"L{layer:02d}_mlp", mlp_out)
+
+    out = h + mlp_out
+    
+    record(dump, f"L{layer:02d}_out", out)
     return out
 
-def forward(ids: Tensor, weights: dict[str, Tensor], config: dict, k_caches: list[Tensor], v_caches: list[Tensor], pos: int) -> Tensor:
+def forward(ids: Tensor, weights: dict[str, Tensor], config: dict, k_caches: list[Tensor], v_caches: list[Tensor], pos: int, dump: dict | None = None) -> Tensor:
     x = embed(weights, ids)
+    record(dump, "embed", x)
+
     T = ids.shape[0]
     eps = config["rms_norm_eps"]
     inv_freq = rope_inverse_frequency(config)
     scaled = rope_llama3_scale(inv_freq, config)
     cos,sin = rope_tables(scaled, pos, T)
     for layer in range(config["num_hidden_layers"]):
-        x = decoder_layer(x, weights, layer, config, cos, sin, k_caches[layer], v_caches[layer], pos)
+        x = decoder_layer(x, weights, layer, config, cos, sin, k_caches[layer], v_caches[layer], pos, dump)
     x = rmsnorm(x, weights["model.norm.weight"], eps)
-    x = linear(x, weights["model.embed_tokens.weight"])
+    record(dump, "final_norm", x)
+
+    x = linear(x, weights["model.embed_tokens.weight"])  
+    record(dump, "logits", x)
     return x
 
 
