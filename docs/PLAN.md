@@ -49,7 +49,7 @@ Each slice has a detail file in [`docs/slices/`](slices/) (`S01-*.md` … `S60-*
   ✅ Logits vs HF (fp32) max abs diff < 1e-3 on the fixed prompt.
 - [x] **S07 — Ref: KV cache + greedy loop.**
   ✅ All 40 greedy tokens identical to S01's IDs, and the loop stops at end-of-turn (128009). *(M0 exit)*
-- [ ] **S08 — Golden dump format + dumps.** `.bin` = magic, ndim, dims (int32), fp32 data. Writer + reader with a roundtrip test. Dump for 2 prompts: embed out; per layer: attn_norm, q/k/v post-RoPE, attn (pre-o_proj), attn block out, mlp out; final norm; logits.
+- [x] **S08 — Golden dump format + dumps.** `.bin` = magic, ndim, dims (int32), fp32 data. Writer + reader with a roundtrip test. Dump for 2 prompts: embed out; per layer: attn_norm, q/k/v post-RoPE, attn (pre-o_proj), attn block out, mlp out; final norm; logits.
   ✅ Roundtrip is exact; all files present under `ref/golden/` (gitignored if large).
 - [ ] **S09 — Ref sampler.** `sample(logits, temp, top_k, top_p, u)` where `u` is a uniform in [0,1), which decouples sampling from the RNG. Dump ~50 (logits, params, u) → token cases.
   ✅ Cases cover greedy, temp only, top-k only, top-p only, and combined; edge cases include top_p=1, k=1, and ties.
