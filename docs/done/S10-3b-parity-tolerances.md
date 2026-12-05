@@ -14,10 +14,10 @@ Prove your ref generalizes to 3B, and decide on numerical tolerances using data 
 4. Write `docs/notes/tolerances.md`: per-op tolerances for C++ tests (elementwise ops, matmuls, full logits), and why.
 
 ## Done when
-- [ ] 3B: 50 greedy tokens match HF.
-- [ ] `tolerances.md` has concrete numbers with justification.
-- [ ] 3B golden dumps are generated (re-run S08's script with a model flag).
-- [ ] Phase A is done 🎉 Tag `m0-ref`.
+- [x] 3B: 50 greedy tokens match HF.
+- [x] `tolerances.md` has concrete numbers with justification.
+- [x] 3B golden dumps are generated (re-run S08's script with a model flag).
+- [x] Phase A is done 🎉 Tag `m0-ref`.
 
 ## Pitfalls
 - The 3B checkpoint is **sharded** (2 files + an index JSON). Your loader needs to handle that, here and in C++ (S32).

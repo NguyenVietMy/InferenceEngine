@@ -53,7 +53,7 @@ Each slice has a detail file in [`docs/slices/`](slices/) (`S01-*.md` … `S60-*
   ✅ Roundtrip is exact; all files present under `ref/golden/` (gitignored if large).
 - [x] **S09 — Ref sampler.** `sample(logits, temp, top_k, top_p, u)` where `u` is a uniform in [0,1), which decouples sampling from the RNG. Dump ~50 (logits, params, u) → token cases.
   ✅ Cases cover greedy, temp only, top-k only, top-p only, and combined; edge cases include top_p=1, k=1, and ties.
-- [ ] **S10 — 3B parity + tolerance study.** Run the ref on 3B. Compare HF bf16 vs fp32 logits so you know what "close" means.
+- [x] **S10 — 3B parity + tolerance study.** Run the ref on 3B. Compare HF bf16 vs fp32 logits so you know what "close" means.
   ✅ 3B greedy matches HF for 50 tokens; the tolerances you'll use in C++ are written down in `docs/notes/tolerances.md`.
 
 ## Phase B — C++/CUDA foundations (S11–S20) · target done Dec 6
