@@ -1,13 +1,19 @@
-from model import load_weights, forward, make_caches, MODEL_DIR
+from model import load_weights, forward, make_caches, model_dirs
 from pathlib import Path
 import json
 import torch
+import argparse
 
 # 1. Load weights and config from MODEL_DIR
+parser = argparse.ArgumentParser()
+parser.add_argument("--model", choices=model_dirs.keys(), default="1b")
+args = parser.parse_args()
+model_path = model_dirs[args.model]
+MODEL_DIR = Path.home() / "models" / model_path
 weights, config = load_weights(MODEL_DIR)
 
 # 2. Load the fixed prompt from S01
-with open(Path(__file__).parent / "golden" / "hf_greedy_1b.json") as gf:
+with open(Path(__file__).parent / "golden" / f"hf_greedy_{args.model}.json") as gf:
     golden = json.load(gf)
 ids = torch.tensor(golden["prompt_ids"], dtype=torch.long)
 

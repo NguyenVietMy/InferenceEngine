@@ -2,9 +2,15 @@ import json
 from pathlib import Path
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
+import argparse
+from model import model_dirs
 
-MODEL_DIR = Path.home() / "models" / "Llama-3.2-1B-Instruct"
-OUT_PATH = Path(__file__).parent / "golden" / "hf_greedy_1b.json"
+parser = argparse.ArgumentParser()
+parser.add_argument("--model", choices=model_dirs.keys(), default="1b")
+args = parser.parse_args()
+model_path = model_dirs[args.model]
+MODEL_DIR = Path.home() / "models" / model_path
+OUT_PATH = Path(__file__).parent / "golden" / f"hf_greedy_{args.model}.json"
 MAX_NEW_TOKENS = 50
 
 # 1. Load the tokenizer and model (fp32 = our numerical source of truth).

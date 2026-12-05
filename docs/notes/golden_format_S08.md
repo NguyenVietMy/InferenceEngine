@@ -29,8 +29,8 @@ The Python writer and reader are `save` / `load` in `ref/golden_io.py`, and `ref
 
 | folder | prompt | T (tokens) |
 |---|---|---|
-| `ref/golden/p0/` | `"The Capital of France is"` (plain text, starts with begin-of-text) | 6 |
-| `ref/golden/p1/` | the S01 chat prompt (`prompt_ids` in `hf_greedy_1b.json`) | 47 |
+| `ref/golden/1b/p0/` | `"The Capital of France is"` (plain text, starts with begin-of-text) | 6 |
+| `ref/golden/1b/p1/` | the S01 chat prompt (`prompt_ids` in `hf_greedy_1b.json`) | 47 |
 
 Both are **prefill only**: one forward pass over the whole prompt, starting at position 0, with an empty cache.
 

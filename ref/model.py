@@ -4,22 +4,32 @@ from pathlib import Path
 import json
 from torch import Tensor
 import math
+import argparse
 
-MODEL_DIR = Path.home() / "models" / "Llama-3.2-1B-Instruct"
-
+model_dirs = {"1b": "Llama-3.2-1B-Instruct", "3b": "Llama-3.2-3B-Instruct"}
+MODEL_DIR = Path.home() / "models" / model_dirs["1b"]
 def record(dump, name, value):
     if dump is not None:
         dump[name] = value
 
 def load_weights(model_dir: Path) -> tuple[dict[str, Tensor], dict]:
     tensors = {}
-    tensor_path = model_dir / "model.safetensors"
     config_path = model_dir / "config.json"
-    with safe_open(tensor_path, framework="pt") as f:
-        for name in f.keys():
-            tensor = f.get_tensor(name)
-            tensor = tensor.float()
-            tensors[name] = tensor
+    single = model_dir / "model.safetensors"
+    if single.exists():
+        tensor_paths = [single]
+    else:
+        index_path = model_dir / "model.safetensors.index.json"
+        with open(index_path) as f:
+            index = json.load(f)
+        shard_names = sorted(set(index["weight_map"].values()))
+        tensor_paths = [model_dir / name for name in shard_names]
+    for tensor_path in tensor_paths:
+        with safe_open(tensor_path, framework="pt") as f:
+            for name in f.keys():
+                tensor = f.get_tensor(name)
+                tensor = tensor.float()
+                tensors[name] = tensor
     with open(config_path) as cf:
         config = json.load(cf)
 
@@ -189,6 +199,11 @@ def forward(ids: Tensor, weights: dict[str, Tensor], config: dict, k_caches: lis
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=model_dirs.keys(), default="1b")
+    args = parser.parse_args()
+    model_path = model_dirs[args.model]
+    MODEL_DIR = Path.home() / "models" / model_path
     weights, config = load_weights(MODEL_DIR)
 
     print("\n=== weights ===")
