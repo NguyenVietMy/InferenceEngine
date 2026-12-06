@@ -58,7 +58,7 @@ Each slice has a detail file in [`docs/slices/`](slices/) (`S01-*.md` … `S60-*
 
 ## Phase B — C++/CUDA foundations (S11–S20) · target done Dec 6
 
-- [ ] **S11 — CMake skeleton.** CUDA enabled, `CMAKE_CUDA_ARCHITECTURES 89`, targets: `engine` lib, `infer` exe, `tests` (GoogleTest via FetchContent). One vector-add kernel + one test.
+- [x] **S11 — CMake skeleton.** CUDA enabled, `CMAKE_CUDA_ARCHITECTURES 89`, targets: `engine` lib, `infer` exe, `tests` (GoogleTest via FetchContent). One vector-add kernel + one test.
   ✅ `cmake --build build && ctest --test-dir build` is green.
 - [ ] **S12 — Study: PMPP ch. 2–3.** Write a `CUDA_CHECK` macro, a 2D matrix-add kernel, and cudaEvent timing.
   ✅ Tests pass; vector-add bandwidth at N=2^26 is measured and logged (expect >400 GB/s).

@@ -14,8 +14,8 @@ A build that compiles CUDA for your GPU and runs GoogleTest, before any real cod
 4. Add `build/` to `.gitignore`. Write a one-line build command in the README or `docs/log.md`.
 
 ## Done when
-- [ ] `cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build` passes.
-- [ ] `nvcc --version` and the driver version are recorded in `docs/log.md`.
+- [x] `cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build` passes.
+- [x] `nvcc --version` and the driver version are recorded in `docs/log.md`.
 
 ## Pitfalls
 - If CMake can't find nvcc, set `CMAKE_CUDA_COMPILER` or put `/usr/local/cuda/bin` on PATH.
